@@ -3,6 +3,7 @@ import { Command } from "commander";
 import { lintCommand } from "./commands/lint";
 import { bootstrapCommand } from "./commands/bootstrap";
 import { logCommand } from "./commands/log";
+import { indexCommand } from "./commands/index-cmd";
 
 const program = new Command();
 
@@ -16,12 +17,16 @@ program
 program
   .command("lint")
   .description(
-    "Lint a topic folder for orphan notes, broken wikilinks, and missing frontmatter",
+    "Lint a topic folder for orphans, broken wikilinks, missing frontmatter, schema drift, and stale claims",
   )
   .argument("<vault>", "Absolute path to the Obsidian vault root")
   .option(
     "-t, --topic <topic>",
     "Restrict lint to a single top-level topic folder (e.g. Projects). If omitted, lints every topic folder that has an index.md.",
+  )
+  .option(
+    "--stale-months <n>",
+    "Treat status:active entries whose local_path git-history hasn't moved in this many months as stale (default 6)",
   )
   .option("--json", "Emit findings as JSON instead of human-readable output")
   .action(lintCommand);
@@ -40,6 +45,21 @@ program
   )
   .option("--force", "Overwrite existing files in the topic folder if they exist")
   .action(bootstrapCommand);
+
+program
+  .command("index")
+  .description(
+    "Emit a fresh draft <topic>/index.md to stdout (or --output) from on-disk entries — non-destructive, never overwrites by itself",
+  )
+  .argument("<topic>", "Topic folder name (e.g. Projects)")
+  .requiredOption("-v, --vault <path>", "Absolute path to the Obsidian vault root")
+  .option(
+    "-o, --output <path>",
+    "Write the draft to this path instead of stdout. Use '-' for stdout (default).",
+    "-",
+  )
+  .option("--force", "Allow --output to overwrite an existing file")
+  .action(indexCommand);
 
 program
   .command("log")

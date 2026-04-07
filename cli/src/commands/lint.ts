@@ -9,6 +9,8 @@ import {
   entryNotesForTopic,
   Note,
 } from "../vault";
+import { extractTopicSchema } from "../schema";
+import { lastGitTouchMs, isStale, formatRelative } from "../staleness";
 
 export interface Finding {
   severity: "error" | "warn" | "info";
@@ -18,7 +20,9 @@ export interface Finding {
     | "broken-link"
     | "missing-frontmatter"
     | "missing-type"
-    | "not-in-index";
+    | "not-in-index"
+    | "schema-drift"
+    | "stale-claim";
   note?: string;
   detail: string;
 }
@@ -26,6 +30,7 @@ export interface Finding {
 interface LintOptions {
   topic?: string;
   json?: boolean;
+  staleMonths?: string;
 }
 
 export async function lintCommand(vault: string, opts: LintOptions): Promise<void> {
@@ -44,9 +49,11 @@ export async function lintCommand(vault: string, opts: LintOptions): Promise<voi
     );
   }
 
+  const staleMonths = parseStaleMonths(opts.staleMonths);
+
   const findings: Finding[] = [];
   for (const topic of topics) {
-    findings.push(...lintTopic(topic, notes));
+    findings.push(...lintTopic(topic, notes, staleMonths));
   }
 
   if (opts.json) {
@@ -58,13 +65,27 @@ export async function lintCommand(vault: string, opts: LintOptions): Promise<voi
   process.exit(findings.some((f) => f.severity === "error") ? 1 : 0);
 }
 
-function lintTopic(topic: string, notes: Note[]): Finding[] {
+function parseStaleMonths(raw: string | undefined): number {
+  if (raw === undefined) return 6;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new Error(`--stale-months must be a positive number, got "${raw}"`);
+  }
+  return n;
+}
+
+function lintTopic(topic: string, notes: Note[], staleMonths: number): Finding[] {
   const findings: Finding[] = [];
 
   const indexNote = notes.find(
     (n) => n.topic === topic && n.basename.toLowerCase() === "index",
   );
   if (!indexNote) return findings;
+
+  const claudeNote = notes.find(
+    (n) => n.topic === topic && n.basename.toLowerCase() === "claude",
+  );
+  const schemaFields = claudeNote ? extractTopicSchema(claudeNote.body) : null;
 
   const entries = entryNotesForTopic(topic, notes);
   const indexBody = indexNote.body;
@@ -114,7 +135,43 @@ function lintTopic(topic: string, notes: Note[]): Finding[] {
     }
   }
 
-  // 3. Broken wikilinks anywhere in the topic (including index, log, entries)
+  // 3. Schema drift — entry frontmatter missing fields declared in topic CLAUDE.md
+  if (schemaFields && schemaFields.length > 0) {
+    for (const entry of entries) {
+      if (Object.keys(entry.frontmatter).length === 0) continue; // already reported
+      const missing = schemaFields.filter((k) => !(k in entry.frontmatter));
+      if (missing.length > 0) {
+        findings.push({
+          severity: "info",
+          topic,
+          category: "schema-drift",
+          note: entry.vaultPath,
+          detail: `Missing frontmatter field${missing.length === 1 ? "" : "s"} declared in ${topic}/CLAUDE.md: ${missing.join(", ")}`,
+        });
+      }
+    }
+  }
+
+  // 4. Stale claims — entries marked status: active whose local_path hasn't moved in N months
+  for (const entry of entries) {
+    const status = entry.frontmatter.status;
+    if (status !== "active") continue;
+    const localPath = entry.frontmatter.local_path;
+    if (typeof localPath !== "string" || !localPath) continue;
+    const touched = lastGitTouchMs(localPath);
+    if (touched === null) continue; // path missing or not a git repo — silent
+    if (isStale(touched, staleMonths)) {
+      findings.push({
+        severity: "warn",
+        topic,
+        category: "stale-claim",
+        note: entry.vaultPath,
+        detail: `status: active but local_path "${localPath}" last touched ${formatRelative(touched)} (>${staleMonths}mo). Consider updating status or refreshing the note.`,
+      });
+    }
+  }
+
+  // 5. Broken wikilinks anywhere in the topic (including index, log, entries)
   const topicNotes = notes.filter((n) => n.topic === topic);
   for (const n of topicNotes) {
     const links = extractWikilinks(n.body);
