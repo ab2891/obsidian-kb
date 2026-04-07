@@ -42,13 +42,25 @@ The skill auto-triggers on phrases like *ingest*, *put this in Obsidian*, *what 
 ```
 obsidian-kb/
 ├── README.md
-├── skills/
-│   └── obsidian-kb/
-│       └── SKILL.md      # the skill itself — the whole workflow
-└── (future) cli/         # planned: standalone `obkb` CLI for non-LLM use
+└── skills/
+    └── obsidian-kb/
+        └── SKILL.md      # the skill itself — the whole workflow
 ```
 
 The skill is intentionally a single self-contained `SKILL.md`. Topic-specific conventions live in **your** `<Topic>/CLAUDE.md` files inside your own vault — the skill defers to them.
+
+## Companion CLI
+
+For use cases where an LLM isn't in the loop — cron-driven lint, git pre-commit hooks for vault sanity, scripted bootstrap of new topic KBs — see the standalone **[`obsidian-kb-cli`](https://github.com/ab2891/obsidian-kb-cli)** repo, published as `obsidian-kb-cli` on npm:
+
+```bash
+npm i -g obsidian-kb-cli
+obkb lint /path/to/vault
+obkb bootstrap Papers --vault /path/to/vault --template papers
+obkb index Projects --vault /path/to/vault > new-index.md
+```
+
+The two halves share conventions; the skill ingests/queries via the Obsidian MCP and the CLI handles the maintenance/scripting side.
 
 ## Conventions (the short version)
 
@@ -71,9 +83,9 @@ Karpathy's argument, paraphrased: RAG retrieves chunks, but a chunk is not knowl
 ## Status
 
 - ✅ `obsidian-kb` SKILL.md (the workflow)
-- 🚧 Standalone `obkb` CLI (lint / ingest / bootstrap as scriptable commands)
-- 🚧 Published install via `npx skills add`
-- 🚧 Example KB templates (Projects, Papers, Books, People)
+- ✅ Standalone `obkb` CLI as a separate repo + npm package: [obsidian-kb-cli](https://github.com/ab2891/obsidian-kb-cli)
+- 🚧 Published install via `npx skills add` / listing on skills.sh
+- 🚧 Example KB templates (Projects, Papers, Books, People) — currently shipped as `obkb bootstrap` templates in the CLI
 
 ## License
 
