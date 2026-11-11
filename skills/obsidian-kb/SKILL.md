@@ -53,12 +53,12 @@ tags: [tag1, tag2]
 
 When the user says "add this to my notes", "ingest this", "summarize this and save it", "compile my notes on X":
 
-1. **Locate the right topic.** Use `mcp__obsidian__list_directory` on `/` to see top-level folders, then on the candidate topic folder. If no `index.md` exists in any plausible topic folder, ask the user where to put it OR offer to bootstrap a new one (see Bootstrap below).
+1. **Locate the right topic.** Use `mcp__obsidian__obsidian_search_vault` with a filename search for `index.md` — every topic folder has one, so the hits enumerate the available topics. If no `index.md` comes back for any plausible topic, ask the user where to put it OR offer to bootstrap a new one (see Bootstrap below).
 2. **Read `<Topic>/CLAUDE.md`** for the schema if it exists. If it doesn't, infer from existing notes in the folder and propose creating one.
 3. **Read the source thoroughly.** Don't write a stub. The whole point of compiling is that querying is cheap later.
 4. **Write or overwrite `<Topic>/<Entry>.md`** following the schema in CLAUDE.md (or this skill's defaults if no schema exists). Always include: elevator pitch, key facts, "Related" wikilinks section, "Status / known gaps".
 5. **Update `<Topic>/index.md`** — add the new entry under the right section. If the catalog has tables/filters, slot it in.
-6. **Append to `<Topic>/log.md`** — `## [YYYY-MM-DD] ingest | <Entry> — <one-line reason>` at the top of the file (newest first). Use `mcp__obsidian__write_note` with `mode: prepend`.
+6. **Append to `<Topic>/log.md`** — `## [YYYY-MM-DD] ingest | <Entry> — <one-line reason>` at the top of the file (newest first). Use `mcp__obsidian__obsidian_edit_note` with `mode: prepend`.
 7. **If a `_skills-matrix.md` or other cross-cutting index exists**, update it.
 
 ### Query
@@ -74,7 +74,7 @@ When the user asks a knowledge question that the wiki might cover ("what do my n
 
 When the user says "check my notes", "lint my KB", "anything stale in <topic>":
 
-1. Read `<Topic>/index.md`, then every entry note in the topic folder (use `list_directory` then `read_multiple_notes`).
+1. Read `<Topic>/index.md`, then every entry note in the topic folder — `obsidian_search_vault` (filename search, scoped to the topic folder) to enumerate them, then `obsidian_read_note` per hit. There is no batch read; read them one at a time.
 2. Report:
    - **Orphan notes** — entry files not listed in `index.md`.
    - **Broken wikilinks** — `[[X]]` references whose target doesn't exist.
@@ -94,9 +94,9 @@ When the user wants a KB for something they don't have yet:
 
 ## Hard rules
 
-- **Always go through the Obsidian MCP** (`mcp__obsidian__read_note`, `write_note`, `patch_note`, `list_directory`, `search_notes`, `move_note`). Don't read or write vault files directly off disk — Obsidian indexes the vault on its own and direct disk writes can race the indexer.
+- **Always go through the Obsidian MCP** (`mcp__obsidian__obsidian_read_note`, `obsidian_create_note`, `obsidian_edit_note`, `obsidian_search_vault`, `obsidian_move_note`, `obsidian_create_directory`). Every tool takes a vault id as its first argument — this vault is `kb`. Going through the MCP rather than raw file writes is what gets you atomic creates, `etag` preconditions on edits, backlink rewriting on move, and trash-instead-of-destroy on delete.
 - **Index-first.** Every query reads `index.md` before anything else. Every ingest updates `index.md`.
-- **Newest-first log.** Use `write_note` with `mode: prepend` for `log.md` so the most recent entry is on top without re-reading the file.
+- **Newest-first log.** Use `obsidian_edit_note` with `mode: prepend` for `log.md` so the most recent entry is on top without re-reading the file.
 - **Never invent.** If a fact isn't in the source, don't write it into the wiki. The whole point of the compiled layer is that future-you trusts it.
 - **If the wiki conflicts with the live source, trust the source and update the wiki.** Memories decay; the source of truth doesn't.
 - **Wikilinks use folder paths** (`[[Projects/lifeBot]]`) not bare titles, so collisions don't break.
